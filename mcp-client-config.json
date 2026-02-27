@@ -1,0 +1,106 @@
+{
+  "_comment": "MCP Client-Konfiguration für LLM-Agent-Zugriff auf die Android Dev VM",
+  "_usage": [
+    "1. Ersetze <VM_IP> mit der tatsächlichen IP (aus 'terraform output vm_external_ip')",
+    "2. Ersetze <KEY_PATH> mit dem Pfad zu deinem privaten SSH-Schlüssel (z.B. ~/.ssh/android-dev)",
+    "3. Ersetze <USERNAME> mit dem SSH-Benutzernamen (Standard: devuser)",
+    "4a. Claude Desktop: Kopiere mcpServers-Block in ~/Library/Application Support/Claude/claude_desktop_config.json",
+    "4b. Claude Code:    Speichere als .mcp.json oder nutze 'claude mcp add'",
+    "",
+    "ZWEI MCP-EBENEN in diesem Setup:",
+    "  A) Eigener MCP-Bash-Server (setup.sh) – kein Android Studio nötig, immer verfügbar",
+    "  B) JetBrains MCP Server Plugin – nur wenn Android Studio läuft, SSH-Tunnel nötig"
+  ],
+
+  "mcpServers": {
+
+    "android-dev-bash": {
+      "_description": "Eigener MCP-Server (immer verfügbar): bash, adb, gradle, emulator, logcat",
+      "_voraussetzung": "Nur setup.sh muss ausgeführt worden sein",
+      "command": "ssh",
+      "args": [
+        "-i", "<KEY_PATH>",
+        "-T",
+        "-o", "StrictHostKeyChecking=no",
+        "-o", "ServerAliveInterval=30",
+        "-o", "ServerAliveCountMax=3",
+        "<USERNAME>@<VM_IP>",
+        "/home/<USERNAME>/mcp/start-mcp.sh"
+      ],
+      "env": {}
+    },
+
+    "android-dev-filesystem": {
+      "_description": "Dateisystem-Zugriff auf Workspace und Android SDK (read/write)",
+      "_voraussetzung": "Nur setup.sh muss ausgeführt worden sein",
+      "command": "ssh",
+      "args": [
+        "-i", "<KEY_PATH>",
+        "-T",
+        "-o", "StrictHostKeyChecking=no",
+        "<USERNAME>@<VM_IP>",
+        "/home/<USERNAME>/mcp/start-mcp-filesystem.sh"
+      ],
+      "env": {}
+    },
+
+    "android-studio-ide": {
+      "_description": "JetBrains MCP Server Plugin – voller IDE-Zugriff (Refactoring, Navigation, Debugging usw.)",
+      "_voraussetzung": [
+        "1. install-android-studio.sh ausgeführt",
+        "2. JetBrains MCP Server Plugin installiert (Settings → Plugins → MCP Server)",
+        "3. MCP Server aktiviert (Settings → Tools → MCP Server → Enable)",
+        "4. Android Studio läuft (sudo systemctl start android-studio)",
+        "5. SSH-Tunnel offen: ssh -L 63342:localhost:63342 -N devuser@<VM_IP>"
+      ],
+      "_verbindungsarchitektur": "Client → npx @jetbrains/mcp-proxy → SSH-Tunnel → Android Studio (Port 63342)",
+      "command": "npx",
+      "args": ["-y", "@jetbrains/mcp-proxy"],
+      "env": {
+        "IDE_PORT": "63342",
+        "HOST": "127.0.0.1"
+      }
+    }
+
+  },
+
+  "_tool_übersicht": {
+    "android-dev-bash": {
+      "bash":              "Beliebigen Shell-Befehl ausführen",
+      "adb":               "ADB-Befehle (Gerät/Emulator)",
+      "gradle_build":      "Gradle-Task in Android-Projekt",
+      "emulator_start":    "AVD-Emulator headless starten",
+      "emulator_wait_boot":"Auf vollständigen Emulator-Boot warten",
+      "list_avds":         "Verfügbare AVDs auflisten",
+      "install_apk":       "APK installieren",
+      "logcat":            "Android-Logs lesen"
+    },
+    "android-studio-ide": {
+      "Quellen": "Vollständige Tool-Liste: https://github.com/JetBrains/mcp-jetbrains",
+      "Beispiel-Tools": [
+        "get_open_files",        "Aktuell geöffnete Dateien anzeigen",
+        "open_file",             "Datei in IDE öffnen",
+        "get_file_text",         "Dateiinhalt lesen",
+        "replace_text",          "Code ersetzen/bearbeiten",
+        "get_project_modules",   "Projektstruktur anzeigen",
+        "run_configuration",     "Run-Konfiguration starten",
+        "get_build_log",         "Build-Log lesen",
+        "get_problems",          "IDE-Warnungen/Fehler anzeigen",
+        "execute_terminal_command","Terminal-Befehl ausführen"
+      ]
+    }
+  },
+
+  "_claude_code_befehle": {
+    "_hinweis": "Alternativ: MCP-Server via Claude Code CLI registrieren",
+    "bash_server": "claude mcp add android-dev-bash -- ssh -i <KEY_PATH> -T -o StrictHostKeyChecking=no <USERNAME>@<VM_IP> /home/<USERNAME>/mcp/start-mcp.sh",
+    "filesystem":  "claude mcp add android-dev-filesystem -- ssh -i <KEY_PATH> -T -o StrictHostKeyChecking=no <USERNAME>@<VM_IP> /home/<USERNAME>/mcp/start-mcp-filesystem.sh",
+    "jetbrains":   "claude mcp add android-studio-ide -- npx -y @jetbrains/mcp-proxy  (Tunnel muss vorher offen sein)"
+  },
+
+  "_ssh_tunnel_befehle": {
+    "jetbrains_mcp_tunnel": "ssh -i <KEY_PATH> -N -L 63342:localhost:63342 -L 63343:localhost:63343 <USERNAME>@<VM_IP>",
+    "vnc_tunnel":           "ssh -i <KEY_PATH> -N -L 5910:localhost:5910 <USERNAME>@<VM_IP>",
+    "tunnel_helper":        "/home/devuser/mcp/open-studio-tunnel.sh <VM_IP> <KEY_PATH>"
+  }
+}
